@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Turbomáquinas - Modo Estudio Avanzado</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-main: #f8fafc;
+            --card-bg: #ffffff;
+            --primary: #0f172a;
+            --accent: #0ea5e9;
+            --success: #10b981;
+            --error: #ef4444;
+            --text-main: #334155;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Urbanist', sans-serif; background-color: var(--bg-main); color: var(--text-main); padding: 40px 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: var(--card-bg); padding: 40px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+        
+        h1 { color: var(--primary); font-size: 28px; margin-bottom: 8px; text-align: center; }
+        .subtitle { font-size: 16px; color: #64748b; text-align: center; margin-bottom: 30px; }
+        
+        /* Modos de juego */
+        .mode-selector { display: flex; gap: 15px; justify-content: center; margin-bottom: 30px; }
+        .btn { padding: 12px 24px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-size: 15px; }
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-primary:hover { background-color: #1e293b; }
+        .btn-accent { background-color: var(--accent); color: white; }
+        .btn-accent:disabled { background-color: #cbd5e1; cursor: not-allowed; }
+        
+        /* Stats */
+        .progress-bar-container { background: #e2e8f0; height: 8px; border-radius: 4px; margin-bottom: 25px; overflow: hidden; }
+        .progress-bar { background: var(--accent); height: 100%; width: 0%; transition: width 0.3s; }
+        .stats-row { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; color: #64748b; margin-bottom: 20px; }
+
+        /* Pregunta y Respuestas */
+        .question-text { font-size: 22px; font-weight: 700; color: var(--primary); margin-bottom: 25px; line-height: 1.4; }
+        .options-list { display: flex; flex-direction: column; gap: 12px; }
+        
+        .option { 
+            padding: 16px 20px; 
+            border: 2px solid #e2e8f0; 
+            border-radius: 10px; 
+            font-size: 16px; 
+            font-weight: 500; 
+            cursor: pointer; 
+            transition: all 0.2s;
+            background: white;
+            text-align: left;
+        }
+        .option:hover { border-color: var(--accent); background-color: #f0f9ff; }
+        
+        /* Feedback de estados */
+        .option.correct { background-color: #d1fae5 !important; border-color: var(--success) !important; color: #065f46; font-weight: 700; }
+        .option.wrong { background-color: #fee2e2 !important; border-color: var(--error) !important; color: #991b1b; font-weight: 700; }
+        .option.disabled { pointer-events: none; opacity: 0.6; }
+        .option.correct.disabled { opacity: 1; }
+
+        /* Pantalla Resultados */
+        .results-screen { text-align: center; }
+        .score-big { font-size: 64px; font-weight: 700; color: var(--accent); margin: 20px 0; }
+        .feedback-box { background: #f1f5f9; padding: 20px; border-radius: 12px; margin-top: 25px; text-align: left; }
+        .feedback-box h3 { font-size: 18px; margin-bottom: 10px; color: var(--primary); }
+        .feedback-box ul { padding-left: 20px; font-size: 15px; line-height: 1.6; }
+        
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Simulador Avanzado de Turbomáquinas</h1>
+    <p class="subtitle">Banco de Preguntas Oficial (30 ítems cargados)</p>
+
+    <div class="mode-selector" id="menu-inicial">
+        <button class="btn btn-primary" onclick="iniciarTest(false)">Hacer Test Completo</button>
+        <button class="btn btn-accent" id="btn-errores" onclick="iniciarTest(true)" disabled>Test de Errores (<span id="count-errores">0</span>)</button>
+    </div>
+
+    <div id="game-block" class="hidden">
+        <div class="progress-bar-container">
+            <div class="progress-bar" id="progress"></div>
+        </div>
+        <div class="stats-row">
+            <span id="txt-contador">Pregunta 1 de X</span>
+            <span id="txt-modo" style="color:var(--accent)">Modo Completo</span>
+        </div>
+
+        <div class="question-text" id="question">Aquí va la pregunta</div>
+        <div class="options-list" id="options">
+            </div>
+    </div>
+
+    <div id="results-block" class="results-screen hidden">
+        <h2>¡Test Terminado!</h2>
+        <div class="score-big" id="res-score">0/0</div>
+        <p id="res-text">¡Buen intento! Sigue repasando tus fallos.</p>
+        
+        <div class="feedback-box" id="feedback-errores-box">
+            <h3>Análisis de puntos críticos:</h3>
+            <p id="feedback-analytics">Parece que dominas bien la materia.</p>
+        </div>
+
+        <button class="btn btn-primary" style="margin-top: 30px;" onclick="volverAlMenu()">Volver al Menú Principal</button>
+    </div>
+</div>
+
+<script>
+    // BASE DE DATOS TOTAL (Las 30 preguntas proporcionadas ordenadas por bloques)
+    const bancoPreguntas = [
+        // BLOQUE 1
+        { q: "La altura teórica de una turbina es normalmente", a: "Menor que la altura teórica de una bomba", o: ["Mayor que la altura teórica de una bomba", "Menor que la altura teórica de una bomba", "Igual que la altura teórica de una bomba"], cat: "Alturas y Rendimientos" },
+        { q: "Las turbinas Francis rápidas tienen un diámetro de salida", a: "Mayor que las turbinas Francis lentas", o: ["Menor que las turbinas Francis lentas", "Mayor que las turbinas Francis lentas", "Exactamente igual que las turbinas Francis lentas"], cat: "Geometría de Rodetes" },
+        { q: "Las curvas de isorendimiento en los diagramas de caudal reducido frente a velocidad reducida", a: "Son paralelos al eje y cuando se relacionan con velocidades específicas bajas (Pelton y Francis lentas)", o: ["Son paralelos al eje y cuando se relacionan con velocidades específicas altas (Kaplan y Francis rápidas)", "Son paralelos al eje y cuando se relacionan con velocidades específicas bajas (Pelton y Francis lentas)", "Son paralelos al eje x cuando se relacionan con velocidades específicas bajas (Pelton y Francis lentas)"], cat: "Curvas Características" },
+        { q: "El grado de reacción de una bomba es normalmente", a: "Mayor que el grado de reacción de una turbina", o: ["Mayor que el grado de reacción de una turbina", "Igual que el grado de reacción de una turbina.", "Menor que el grado de reacción de una turbina."], cat: "Grado de Reacción" },
+        { q: "En los diversos regímenes de funcionamiento anómalo de una bomba se analiza", a: "Qué le ocurre a la bomba cuando gira en sentido positivo (nominal) y negativo (anómalo), así como para caudales positivos (nominal) y negativos (anómalo).", o: ["El comportamiento de una bomba al romperse las válvulas de impulsión y admisión", "Qué le ocurre a la bomba solamente cuando se encuentra en el segundo cuadrante del un diagrama H(Q)", "Qué le ocurre a la bomba cuando gira en sentido positivo (nominal) y negativo (anómalo), así como para caudales positivos (nominal) y negativos (anómalo)."], cat: "Funcionamiento Anómalo" },
+        { q: "Los rendimientos volumétricos de una turbina y una bomba son", a: "QR/Q y Q/QR, respectivamente", o: ["QR/Q y Q/QR, respectivamente", "Q/QR y QR/Q, respectivamente", "QR/Q y QR/Q, respectivamente"], cat: "Alturas y Rendimientos" },
+        { q: "Las turbinas de una alta velocidad específica como las Kaplan o Francis rápidas:", a: "Son turbinas de reacción y más adecuadas para altos caudales", o: ["Son turbinas de acción y más adecuadas para altos caudales", "Son turbinas de reacción y más adecuadas para bajos caudales", "Son turbinas de reacción y más adecuadas para altos caudales"], cat: "Geometría de Rodetes" },
+        { q: "En una turbina centrípeta la altura neta H es igual a la diferencia de cotas (HA – HB) menos la pérdida en la tubería forzada, que a su vez es igual a las pérdidas de", a: "La cámara espiral, el distribuidor, el rotor y el tubo de aspiración", o: ["La cámara espiral, el distribuidor, el rotor y el tubo de aspiración", "El distribuidor, el rotor y el tubo de aspiración", "La cámara espiral, el distribuidor y el tubo de aspiración"], cat: "Pérdidas Internas" },
+        { q: "Las turbinas de una baja velocidad específica como las Pelton:", a: "Tienen un diámetro específico alto", o: ["Tienen un diámetro específico que viene dado sólo por el tamaño de las cucharas", "Tienen un diámetro específico alto", "Tienen también un diámetro específico bajo"], cat: "Geometría de Rodetes" },
+        { q: "Los rendimientos hidráulicos de una turbina y una bomba son", a: "Ht/H y H/Ht, respectivamente", o: ["H/Ht y Ht/H, respectivamente", "Ht/H y Ht/H, respectivamente", "Ht/H y H/Ht, respectively", "Ht/H y H/Ht, respectivamente"], cat: "Alturas y Rendimientos" },
+        
+        // BLOQUE 2
+        { q: "El tubo difusor en una turbina Francis recupera", a: "Una parte de la energía cinética del agua, creando una depresión a la salida", o: ["Una parte de la energía cinética del agua, creando una depresión a la entrada", "Una parte de la energía cinética del agua, creando una depresión a la salida", "Una parte de la energía cinética del agua, creando una sobrepresión a la salida"], cat: "Pérdidas Internas" },
+        { q: "La regulación de las turbinas hidráulicas se realiza teniendo en cuenta", a: "La frecuencia de la red, el número de pares de polos del alternador", o: ["La frecuencia de la red, el número de pares de polos del alternador", "La minimización del par resistente", "La velocidad de embalamiento de la turbina para un par nulo"], cat: "Curvas Características" },
+        { q: "Las turbinas Kaplan se diferencian de las turbinas hélices", a: "Porque los álabes del rodete de la Kaplan se pueden controlar", o: ["Porque las primeras sólo se emplean para bajos caudales y bajas alturas", "Porque los álabes del rodete de la Kaplan se pueden controlar", "Porque los álabes del rodete d ella Kaplan no se pueden controlar"], cat: "Geometría de Rodetes" },
+        { q: "En una turbina Pelton", a: "Se puede dar el fenómeno de talonamiento", o: ["No se puede dar el fenómeno de talonamiento", "El fenómeno de talonamiento ocurre y aumenta el rendimiento de esta turbina de reacción", "Se puede dar el fenómeno de talonamiento"], cat: "Funcionamiento Anómalo" },
+        { q: "El rendimiento del rotor de una turbina Pelton se define como la relación entre la energía específica teórica (gHt)", a: "y la cinética específica disponible", o: ["y la cinética específica teórica menos la potencial", "y la cinética específica disponible", "y la velocidad específica"], cat: "Alturas y Rendimientos" },
+        { q: "Una turbina Pelton aumenta su velocidad específica", a: "Aumentando el número de inyectores", o: ["Manteniendo constante el número de inyectores y disminuyendo el caudal", "Aumentando el número de inyectores", "Disminuyendo el número de inyectores"], cat: "Geometría de Rodetes" },
+        { q: "El inyector de una turbina Pelton es una prolongación de la tubería forzada y en su interior lleva una aguja que controla el caudal. El flujo, al impactar con la cazoleta, tiene", a: "Un triángulo de velocidad en la entrada en el que la velocidad absoluta es la relativa más la de arrastre", o: ["Un triángulo de velocidad en la entrada en el que la velocidad relativa es la absoluta más la de arrastre", "Un triángulo de velocidad en la entrada en el que la velocidad absoluta es la relativa más la de arrastre", "Un triángulo de velocidad en la entrada en el que la velocidad de arrastre es la absoluta más la relativa"], cat: "Curvas Características" },
+        { q: "El rendimiento máximo real de una turbina Pelton", a: "Tiene lugar cuando U/V1 está en el rango 0.45-0.5", o: ["Tiene lugar cuando U/V1 está en el rango 0.45-0.5", "Tiene lugar cuando U/V1 está en el rango 0.5-1", "Tiene lugar cuando U/V1 está en el rango 0-0.45"], cat: "Alturas y Rendimientos" },
+        { q: "Las curvas características de una turbina Pelton en función de la velocidad de giro son", a: "Caudal constante, potencia parabólica y par lineal", o: ["Caudal constante, potencia y par parabólicos", "Caudal y par constantes, potencia parabólica", "Caudal constante, potencia parabólica y par lineal"], cat: "Curvas Características" },
+        { q: "Los grupos bulbo reducen al mínimo las pérdidas", a: "Disminuyendo el tamaño de la turbina y acoplando el alternador en el bulbo.", o: ["Aumentando el tamaño de la turbina and disminuyendo el alternador", "Disminuyendo el tamaño de la turbina y acoplando el alternador en el bulbo.", "Alojando en el bulbo el rotor y poniendo el alternador aguas abajo de la turbina"], cat: "Pérdidas Internas" },
+
+        // BLOQUE 3 (CAVITACIÓN)
+        { q: "La altura neta positiva de aspiración requerida", a: "Es dependiente cuadráticamente con el caudal como C1+C2xQ^2", o: ["Es dependiente cuadráticamente con el caudal como C1-C2xQ^2", "Es dependiente cuadráticamente con el caudal como C1+C2xQ^2", "Es dependiente linealmente con el caudal como C1-C2xQ"], cat: "Cavitación" },
+        { q: "La cavitación en bombas centrífugas se produce cuando", a: "La altura neta positiva de aspiración disponible es inferior a la requerida", o: ["La altura neta positiva de aspiración disponible es superior a la requerida", "La altura neta positiva de aspiración disponible es inferior a la requerida", "Las alturas netas positivas de aspiración dispobible y requerida son iguales a cero"], cat: "Cavitación" },
+        { q: "Si el valor del parámetro de Thoma disminuye nos indica que", a: "Tiene una mayor dificultad para cavitar", o: ["No tiene que ver con la cavitación", "Tiene una menor dificultad para cavitar", "Tiene una mayor dificultad para cavitar"], cat: "Cavitación" },
+        { q: "La velocidad específica de aspiración de una bomba, s,", a: "Se basa en la velocidad específica, sustituyendo la altura (H) por la altura neta positiva requerida", o: ["No se relaciona con la semejanza física", "Se basa en las magnitudes reducidas", "Se basa en la velocidad específica, sustituyendo la altura (H) por la altura neta positiva requerida"], cat: "Cavitación" },
+        { q: "La altura neta positiva de aspiración disponible", a: "Es dependiente cuadráticamente con el caudal como C1-C2xQ^2", o: ["Es dependiente cuadráticamente con el caudal como C1+C2xQ^2", "Es dependiente cuadráticamente con el caudal como C1-C2xQ^2", "Es dependiente linealmente con el caudal como C1-C2xQ"], cat: "Cavitación" },
+        { q: "La teoría fundamental del colapso de una burbuja supone que", a: "La presión en el interior de la burbuja de gas es constante (presión de vapor)", o: ["La presión en el interior de la burbuja de gas es constante (presión de ebullición)", "La presión en el interior de la burbuja de gas es constante (presión de vapor)", "La presión en el interior de la burbuja de gas es constante (presión atmosférica)"], cat: "Teoría de Burbujas" },
+        { q: "La cavitación de una turbomáquina hidráulica se puede reducir", a: "Con materiales de álabes resistentes a la erosión, recubrimiento de aleaciones especiales, evitando pérdidas en la aspiración (bombas), incrementando pérdidas en el tubo difusor (turbinas), disminuyendo la velocidad de rotación.", o: ["Con materiales de álabes resistentes a la erosión, recubrimiento de aleaciones especiales, evitando pérdidas en la aspiración (bombas), incrementando pérdidas en el tubo difusor (turbinas), disminuyendo la velocidad de rotación.", "Sólo si se utilizan aditivos en el agua", "Disminuyendo la presión a la salida del rotor (turbina) o aumentando la velocidad de giro (bombas)"], cat: "Cavitación" },
+        { q: "El fenómeno de cavitación:", a: "Se relaciona con el paso de líquido a gas por una disminución de presión en el líquido", o: ["Se relaciona con el paso de líquido a gas por una disminución de presión en el gas", "Se relaciona con la presencia de aire en el rodete por una mala purga en la admisión", "Se relaciona con el paso de líquido a gas por una disminución de presión en el líquido"], cat: "Cavitación" },
+        { q: "Las turbomáquinas con menor velocidad específica", a: "Tiene una menor dificultad para cavitar", o: ["Tiene una mayor dificultad para cavitar", "No tiene que ver con la cavitación", "Tiene una menor dificultad para cavitar"], cat: "Cavitación" },
+        { q: "El resultado de la teoría fundamental del colapso de una burbuja supone que en los instantes finales", a: "El campo de presión alrededor de la burbuja es miles de veces la presión atmosférica", o: ["El campo de presión alrededor de la burbuja es la décima parte de la presión atmosférica", "El campo de presión alrededor de la burbuja es la presión atmosférica", "El campo de presión alrededor de la burbuja es miles de veces la presión atmosférica"], cat: "Teoría de Burbujas" }
+    ];
+
+    let preguntasEnJuego = [];
+    let erroresAcumulados = JSON.parse(localStorage.getItem('errores_turbo')) || [];
+    let indiceActual = 0;
+    let aciertos = 0;
+    let modoErroresActivo = false;
+    let analiticaCategorias = {};
+
+    // Actualizar contador del menú lateral al cargar
+    actualizarBotonErrores();
+
+    function actualizarBotonErrores() {
+        const btn = document.getElementById('btn-errores');
+        const count = document.getElementById('count-errores');
+        count.innerText = erroresAcumulados.length;
+        if(erroresAcumulados.length > 0) {
+            btn.removeAttribute('disabled');
+        } else {
+            btn.setAttribute('disabled', 'true');
+        }
+    }
+
+    function iniciarTest(soloErrores) {
+        modoErroresActivo = soloErrores;
+        if(soloErrores) {
+            // Buscamos los objetos completos del banco basándonos en las preguntas que falló
+            preguntasEnJuego = bancoPreguntas.filter(p => erroresAcumulados.includes(p.q));
+            document.getElementById('txt-modo').innerText = "Modo Errores";
+            document.getElementById('txt-modo').style.color = "var(--error)";
+        } else {
+            preguntasEnJuego = [...bancoPreguntas];
+            document.getElementById('txt-modo').innerText = "Modo Completo";
+            document.getElementById('txt-modo').style.color = "var(--accent)";
+        }
+
+        // Barajar aleatoriamente las preguntas
+        preguntasEnJuego.sort(() => Math.random() - 0.5);
+
+        indiceActual = 0;
+        aciertos = 0;
+        analiticaCategorias = {};
+
+        document.getElementById('menu-inicial').classList.add('hidden');
+        document.getElementById('game-block').classList.remove('hidden');
+        document.getElementById('results-block').classList.add('hidden');
+
+        mostrarPregunta();
+    }
+
+    function mostrarPregunta() {
+        if(indiceActual >= preguntasEnJuego.length) {
+            finalizarTest();
+            return;
+        }
+
+        // Progreso
+        const porcentaje = (indiceActual / preguntasEnJuego.length) * 100;
+        document.getElementById('progress').style.width = porcentaje + "%";
+        document.getElementById('txt-contador').innerText = `Pregunta ${indiceActual + 1} de ${preguntasEnJuego.length}`;
+
+        const item = preguntasEnJuego[indiceActual];
+        document.getElementById('question').innerText = item.q;
+
+        const optionsDiv = document.getElementById('options');
+        optionsDiv.innerHTML = "";
+
+        // Clonamos y barajamos las opciones para que no salgan siempre en el mismo orden
+        const opcionesBarajadas = [...item.o].sort(() => Math.random() - 0.5);
+
+        opcionesBarajadas.forEach(opcion => {
+            const btn = document.createElement('button');
+            btn.className = "option";
+            btn.innerText = opcion;
+            btn.onclick = () => verificarRespuesta(btn, opcion, item);
+            optionsDiv.appendChild(btn);
+        });
+    }
+
+    function verificarRespuesta(elementoSeleccionado, opcionElegida, itemPregunta) {
+        const todasLasOpciones = document.querySelectorAll('.option');
+        
+        // Bloquear clicks inmediatos
+        todasLasOpciones.forEach(opt => opt.classList.add('disabled'));
+
+        // Registrar analítica de categoría en caso de fallo
+        if(!analiticaCategorias[itemPregunta.cat]) {
+            analiticaCategorias[itemPregunta.cat] = { fallos: 0, total: 0 };
+        }
+        analiticaCategorias[itemPregunta.cat].total++;
+
+        if(opcionElegida === itemPregunta.a) {
+            // Acierto
+            elementoSeleccionado.classList.add('correct');
+            aciertos++;
+            
+            // Si acertó en modo completo, nos aseguramos de quitarla de la lista de errores si existía
+            if(!modoErroresActivo) {
+                erroresAcumulados = erroresAcumulados.filter(err => err !== itemPregunta.q);
+            } else {
+                // Si la acertó en el test de errores, se limpia de la lista de fallos
+                erroresAcumulados = erroresAcumulados.filter(err => err !== itemPregunta.q);
+            }
+        } else {
+            // Fallo -> Marcar rojo el elegido y verde el correcto
+            elementoSeleccionado.classList.add('wrong');
+            analiticaCategorias[itemPregunta.cat].fallos++;
+            
+            todasLasOpciones.forEach(opt => {
+                if(opt.innerText === itemPregunta.a) {
+                    opt.classList.add('correct');
+                }
+            });
+
+            // Guardar en la lista de errores (evitando duplicados)
+            if(!erroresAcumulados.includes(itemPregunta.q)) {
+                erroresAcumulados.push(itemPregunta.q);
+            }
+        }
+
+        // Guardar estado en el disco local del navegador
+        localStorage.setItem('errores_turbo', JSON.stringify(erroresAcumulados));
+        actualizarBotonErrores();
+
+        // Esperar 1.5 segundos antes de pasar a la siguiente para que puedas ver el error
+        setTimeout(() => {
+            indiceActual++;
+            mostrarPregunta();
+        }, 1500);
+    }
+
+    function finalizarTest() {
+        document.getElementById('game-block').classList.add('hidden');
+        document.getElementById('results-block').classList.remove('hidden');
+
+        document.getElementById('res-score').innerText = `${aciertos} / ${preguntasEnJuego.length}`;
+
+        // Feedback personalizado
+        const pct = (aciertos / preguntasEnJuego.length) * 100;
+        const txt = document.getElementById('res-text');
+        if(pct === 100) txt.innerText = "¡Perfecto! Tienes controlada toda la materia.";
+        else if (pct >= 70) txt.innerText = "¡Muy bien! Estás preparado, pero vigila esos pequeños fallos.";
+        else txt.innerText = "Te conviene seguir repasando. ¡Dale caña al test de errores!";
+
+        // Procesar analítica de fallos por temas
+        const analyticsTxt = document.getElementById('feedback-analytics');
+        let peoresTemas = [];
+        
+        for(let cat in analiticaCategorias) {
+            if(analiticaCategorias[cat].fallos > 0) {
+                peoresTemas.push(`<li><strong>${cat}</strong>: Fallaste el ${Math.round((analiticaCategorias[cat].fallos / analiticaCategorias[cat].total)*100)}% de preguntas de este tipo.</li>`);
+            }
+        }
+
+        if(peoresTemas.length > 0) {
+            analyticsTxt.innerHTML = "Los bloques que más te están costando en este intento son:<br><br><ul>" + peoresTemas.join("") + "</ul>";
+        } else {
+            analyticsTxt.innerHTML = "¡Espectacular! Ningún fallo crítico detectado en este bloque.";
+        }
+    }
+
+    function volverAlMenu() {
+        document.getElementById('results-block').classList.add('hidden');
+        document.getElementById('menu-inicial').classList.remove('hidden');
+    }
+</script>
+
+</body>
+</html>
